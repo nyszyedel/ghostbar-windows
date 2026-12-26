@@ -419,8 +419,8 @@ function receiveModels(models, backend) {
 // ── Whisper ───────────────────────────────────────────────────────────────────
 function onWhisperStatus(hasBin, hasModel) {
   const hint = document.getElementById('hint');
-  if (!hasBin) { hint.textContent = '⚠ whisper-cli not found. Install: brew install whisper-cpp'; hint.classList.add('visible'); }
-  else if (!hasModel) { hint.textContent = '⚠ Whisper model not found. Download ggml-base.bin to /opt/homebrew/share/whisper-cpp/'; hint.classList.add('visible'); }
+  if (!hasBin) { hint.textContent = '⚠ Voice input needs whisper-cli.exe in %LOCALAPPDATA%\\Ghostbar\\whisper, see the README'; hint.classList.add('visible'); }
+  else if (!hasModel) { hint.textContent = '⚠ Voice input needs a model, put ggml-base.bin into %LOCALAPPDATA%\\Ghostbar\\whisper'; hint.classList.add('visible'); }
 }
 
 // ── Mic ───────────────────────────────────────────────────────────────────────
@@ -429,10 +429,10 @@ const btn    = document.getElementById('btn');
 
 function shortcutLabel() {
   let s = '';
-  if (shortcut.ctrl)  s += '⌃';
-  if (shortcut.opt)   s += '⌥';
-  if (shortcut.shift) s += '⇧';
-  if (shortcut.cmd)   s += '⌘';
+  if (shortcut.ctrl)  s += 'Ctrl+';
+  if (shortcut.opt)   s += 'Alt+';
+  if (shortcut.shift) s += 'Shift+';
+  if (shortcut.cmd)   s += 'Win+';
   s += shortcut.key.toUpperCase();
   return s || '—';
 }
