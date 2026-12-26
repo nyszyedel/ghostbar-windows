@@ -173,6 +173,9 @@ Each step shows up in the chat as a grey line (`📄 reads src/App.cs`). Every c
 
 **Limits and protection:**
 - Only inside the chosen folder. `../`, absolute paths to the outside and links are refused; nothing is written into `.git`.
+- Files that usually hold passwords or keys (`.env`, `*.pem`, `*.key`, `id_rsa`, `.npmrc`, `.git` …) cannot be read or searched, so they never reach the provider. Templates such as `.env.example` can.
+- If you save a file while its card is open, **Apply** does not overwrite your version. The AI reads the file again.
+- Files keep their encoding, also older ones in Windows-1252 with umlauts.
 - No deleting, no commands or programs, no internet.
 - At most 15 tool steps per message.
 - The tools work with Gemini and other OpenAI-compatible providers (OpenAI, OpenRouter, LM Studio …). With Ollama and Anthropic the AI only gets the folder structure and README as context.

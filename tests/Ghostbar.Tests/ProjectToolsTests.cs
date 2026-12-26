@@ -102,6 +102,25 @@ public class ProjectToolsTests : IDisposable
     }
 
     [Fact]
+    public void ReadmePointingOutside_IsNotSent()
+    {
+        File.Delete(Path.Combine(root, "README.md"));
+        File.CreateSymbolicLink(Path.Combine(root, "README.md"), Path.Combine(outside, "secret.txt"));
+        Assert.DoesNotContain("top secret", tools.SystemPrompt(toolsEnabled: true));
+    }
+
+    [Fact]
+    public void EveryByteSurvivesReadingAndWriting()
+    {
+        var file = Path.Combine(root, "bytes.txt");
+        byte[] bytes = [.. Enumerable.Range(1, 255).Select(i => (byte)i)];
+        File.WriteAllBytes(file, bytes);
+        var (text, encoding) = TextFile.Read(file);
+        TextFile.Write(file, text, encoding);
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+    }
+
+    [Fact]
     public async Task WritingIntoGit_IsRefused()
     {
         Assert.Contains(".git", await Call("write_file", """{"path":".git/config","content":"x"}"""));
@@ -153,6 +172,68 @@ public class ProjectToolsTests : IDisposable
         File.WriteAllText(file, "hello", new System.Text.UTF8Encoding(true));
         await Call("edit_file", """{"path":"bom.txt","old_text":"hello","new_text":"hi"}""");
         Assert.Equal([0xEF, 0xBB, 0xBF, (byte)'h', (byte)'i'], File.ReadAllBytes(file));
+    }
+
+    [Theory]
+    [InlineData(".env")]
+    [InlineData(".env.production")]
+    [InlineData("server.key")]
+    [InlineData(".git/config")]
+    public async Task PrivateFiles_AreNotSharedWithTheAi(string path)
+    {
+        File.WriteAllText(Path.Combine(root, path), "PASSWORD=hunter2");
+
+        Assert.Contains("passwords or keys", await Call("read_file", $$"""{"path":"{{path}}"}"""));
+        Assert.StartsWith("Error:", await Call("edit_file", $$"""{"path":"{{path}}","old_text":"PASSWORD","new_text":"x"}"""));
+        Assert.StartsWith("No matches", await Call("search", """{"query":"hunter2"}"""));
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task EnvTemplates_AreReadable()
+    {
+        File.WriteAllText(Path.Combine(root, ".env.example"), "PASSWORD=");
+        Assert.Contains("PASSWORD=", await Call("read_file", """{"path":".env.example"}"""));
+    }
+
+    [Theory]
+    [InlineData("GIT~1/config")]
+    [InlineData("ENV~1")]
+    public async Task ShortNamesOfWindows_AreRefused(string path)
+    {
+        Assert.Contains("short name", await Call("read_file", $$"""{"path":"{{path}}"}"""));
+        Assert.Contains("short name", await Call("write_file", $$"""{"path":"{{path}}","content":"x"}"""));
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task EditFile_KeepsUmlautsOfWindows1252()
+    {
+        var file = Path.Combine(root, "alt.txt");
+        File.WriteAllBytes(file, [.. "Gr"u8, 0xFC, 0xDF, .. "e, 5 "u8, 0x80]);
+
+        Assert.Contains("Grüße, 5 €", await Call("read_file", """{"path":"alt.txt"}"""));
+        await Call("edit_file", """{"path":"alt.txt","old_text":"5","new_text":"für 6"}""");
+
+        Assert.Equal([.. "Gr"u8, 0xFC, 0xDF, .. "e, f"u8, 0xFC, .. "r 6 "u8, 0x80], File.ReadAllBytes(file));
+        Assert.Contains("no character", await Call("edit_file", """{"path":"alt.txt","old_text":"6","new_text":"✓"}"""));
+        Assert.Contains("für 6 €", await Call("read_file", """{"path":"alt.txt"}"""));
+    }
+
+    [Fact]
+    public async Task ChangesOfAFileThatWasSavedInTheMeantime_AreNotWritten()
+    {
+        var file = Path.Combine(root, "README.md");
+        var slow = new ProjectTools(root, (_, _) => { File.WriteAllText(file, "saved by the user"); return Task.FromResult(true); });
+
+        var edited = await slow.ExecuteAsync("edit_file", """{"path":"README.md","old_text":"Demo","new_text":"x"}""", CancellationToken.None);
+        Assert.Contains("nothing was written", edited);
+        Assert.Equal("saved by the user", File.ReadAllText(file));
+
+        File.WriteAllText(file, "# Demo");
+        var written = await slow.ExecuteAsync("write_file", """{"path":"README.md","content":"x"}""", CancellationToken.None);
+        Assert.Contains("nothing was written", written);
+        Assert.Equal("saved by the user", File.ReadAllText(file));
     }
 
     [Fact]

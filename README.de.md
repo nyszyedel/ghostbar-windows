@@ -173,6 +173,9 @@ Im Chat siehst du jeden Schritt als graue Zeile (`📄 reads src/App.cs`). Jede 
 
 **Grenzen und Schutz:**
 - Nur innerhalb des gewählten Ordners. `../`, absolute Pfade nach außen und Verknüpfungen werden abgelehnt, in `.git` wird nichts geschrieben.
+- Dateien, die meist Passwörter oder Schlüssel enthalten (`.env`, `*.pem`, `*.key`, `id_rsa`, `.npmrc`, `.git` …), kann die KI weder lesen noch durchsuchen, sie gehen also nie an den Anbieter. Vorlagen wie `.env.example` schon.
+- Speicherst du eine Datei, während ihre Karte offen ist, überschreibt **Apply** deine Version nicht. Die KI liest die Datei neu.
+- Dateien behalten ihre Kodierung, auch ältere in Windows-1252 mit Umlauten.
 - Kein Löschen, keine Befehle oder Programme, kein Internet.
 - Höchstens 15 Werkzeug-Schritte pro Nachricht.
 - Die Werkzeuge funktionieren mit Gemini und anderen OpenAI-kompatiblen Anbietern (OpenAI, OpenRouter, LM Studio …). Bei Ollama und Anthropic bekommt die KI nur die Ordnerstruktur und README als Kontext.
