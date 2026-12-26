@@ -29,7 +29,14 @@ static class Transcriber
         return null;
     }
 
+    /// <summary>Turns a recording into text and deletes the recording in any case.</summary>
     public static async Task<string?> TranscribeAsync(string audioPath)
+    {
+        try { return await RunWhisperAsync(audioPath); }
+        finally { TryDelete(audioPath); }
+    }
+
+    private static async Task<string?> RunWhisperAsync(string audioPath)
     {
         var bin = FindBinary();
         var model = FindModel();
@@ -65,7 +72,6 @@ static class Transcriber
         }
         finally
         {
-            TryDelete(audioPath);
             TryDelete(outPrefix + ".txt");
         }
     }
