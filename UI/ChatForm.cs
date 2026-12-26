@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -93,9 +94,21 @@ class ChatForm : StealthForm
         core.Settings.IsZoomControlEnabled = false;
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript);
         core.WebMessageReceived += OnWebMessage;
+        core.NewWindowRequested += (_, a) =>
+        {
+            a.Handled = true;
+            OpenInBrowser(a.Uri);
+        };
         core.NavigationCompleted += (_, a) => Logger.Write($"page loaded success={a.IsSuccess} status={a.WebErrorStatus}");
         Logger.Write($"webview2 ready version={env.BrowserVersionString}");
         core.NavigateToString(LoadHtml());
+    }
+
+    private static void OpenInBrowser(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")) return;
+        try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception e) { Logger.Error("open link", e); }
     }
 
     private static string LoadHtml()

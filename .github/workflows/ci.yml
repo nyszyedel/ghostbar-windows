@@ -18,6 +18,9 @@ jobs:
       - name: Unit tests (backends, parsers, error messages)
         run: dotnet test tests/Ghostbar.Tests --configuration Release
 
+      - name: Chat page tests (formatted answers, model choice)
+        run: node --test tests/chat.test.mjs
+
       - name: Build
         run: ./build.ps1
 

@@ -9,7 +9,7 @@
   --bg:rgba(28,30,36,0.55);--surface:rgba(41,44,51,0.7);--border:rgba(255,255,255,0.08);
   --text:#d1d1d6;--muted:#6b6b7a;--accent:#4ade80;
   --user:#7dd3fc;--error:#f87171;--rec:#f87171;
-  --font:'JetBrains Mono','Menlo',monospace;
+  --font:'JetBrains Mono','Cascadia Mono','Consolas',monospace;
 }
 html,body{height:100%;background:transparent;color:var(--text);
   font-family:var(--font);font-size:12.5px;line-height:1.6;
@@ -81,6 +81,10 @@ html,body{height:100%;background:transparent;color:var(--text);
 .body.rendered em{font-style:italic;color:#c8c8d0}
 .body.rendered hr{border:none;border-top:1px solid var(--border);margin:10px 0}
 .body.rendered del{text-decoration:line-through;color:var(--muted)}
+.body.rendered table{border-collapse:collapse;margin:8px 0;display:block;overflow-x:auto}
+.body.rendered th,.body.rendered td{border:1px solid var(--border);padding:3px 8px;text-align:left}
+.body.rendered th{color:#e5e5ea;font-weight:600}
+.body.rendered blockquote{border-left:2px solid var(--muted);margin:6px 0;padding-left:10px;color:#a8a8b3}
 .body.rendered a{color:var(--accent);text-decoration:none}
 .body.rendered a:hover{text-decoration:underline}
 .msg.user .body{color:var(--user)}
@@ -222,62 +226,111 @@ window.webkit.messageHandlers.checkWhisper.postMessage({});
 window.webkit.messageHandlers.initModel.postMessage({});
 
 // ── Markdown ──────────────────────────────────────────────────────────────────
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const TABLE_LINE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
+const FENCE = /(^[ \t]*```[^\n`]*\n[\s\S]*?(?:^[ \t]*```[ \t]*$|$(?![\s\S])))/m;
+
+function escapeHtml(text) {
+  return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
 function inlineMd(text) {
-  let s = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Code and links are set aside, so that a * inside them stays a *.
+  const kept = [];
+  const keep = html => '\u0000' + (kept.push(html) - 1) + '\u0000';
+  const link = (label, url) => keep('<a href="' + escapeHtml(url) + '" title="' + escapeHtml(url) + '" target="_blank">' + escapeHtml(label) + '</a>');
+  let s = text.replace(/\u0000/g, '');
+  s = s.replace(/`([^`]+)`/g, (_, code) => keep('<code>' + escapeHtml(code) + '</code>'));
+  s = s.replace(/\[([^\]\u0000]+)\]\((https?:\/\/[^\s)\u0000]+)\)/g, (_, label, url) => link(label, url));
+  s = s.replace(/https?:\/\/[^\s<>"'`\u0000]*[^\s<>"'`\u0000.,;:!?)\]*]/g, url => link(url, url));
+  s = escapeHtml(s);
   s = s.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
   s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\*([^\s*][^*]*)\*/g, '<em>$1</em>');
+  s = s.replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, '<em>$1</em>');
   s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');
-  return s;
+  return s.replace(/\u0000(\d+)\u0000/g, (_, index) => kept[index]);
+}
+
+function renderList(lines, start) {
+  const first = lines[start].match(LIST_ITEM);
+  const indent = first[1].length;
+  const numbered = /\d/.test(first[2]);
+  const items = [];
+  let i = start;
+  while (i < lines.length) {
+    let next = i;
+    while (next < lines.length && !lines[next].trim()) next++;
+    const item = next < lines.length && lines[next].match(LIST_ITEM);
+    if (item && item[1].length > indent + 1) {
+      const nested = renderList(lines, next);
+      items[items.length - 1] += nested.html;
+      i = nested.end;
+    } else if (item && item[1].length >= indent && /\d/.test(item[2]) === numbered) {
+      items.push(inlineMd(item[3]));
+      i = next + 1;
+    } else if (!item && next === i && /^\s/.test(lines[i])) {
+      items[items.length - 1] += '<br>' + inlineMd(lines[i].trim());
+      i++;
+    } else break;
+  }
+  const open = numbered ? '<ol start="' + parseInt(first[2], 10) + '">' : '<ul>';
+  return { html: open + items.map(item => '<li>' + item + '</li>').join('') + (numbered ? '</ol>' : '</ul>'), end: i };
+}
+
+function tableRow(line, tag) {
+  const cells = line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/);
+  return '<tr>' + cells.map(cell => '<' + tag + '>' + inlineMd(cell.trim().replace(/\\\|/g, '|')) + '</' + tag + '>').join('') + '</tr>';
 }
 
 function renderMarkdown(src) {
-  const parts = src.split(/(```[\s\S]*?```)/);
   let out = '';
-  for (let pi = 0; pi < parts.length; pi++) {
-    const part = parts[pi];
-    if (part.startsWith('```')) {
-      const m = part.match(/```(\w*)\n?([\s\S]*?)```/);
-      if (m) {
-        const code = m[2].replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        out += '<pre><code>' + code + '</code></pre>';
-      } else {
-        out += part.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      }
-      continue;
+  src.replace(/\r\n/g, '\n').split(FENCE).forEach((part, index) => {
+    if (index % 2 === 1) {
+      const code = part.replace(/^[^\n]*\n/, '').replace(/\n?[ \t]*```[ \t]*$/, '');
+      out += '<pre><code>' + escapeHtml(code) + '</code></pre>';
+      return;
     }
-    const lines = part.split('\n');
+    const text = part.replace(/^\n|\n$/g, '');
+    if (!text) return;
+    const lines = text.split('\n');
     let i = 0;
     while (i < lines.length) {
       const line = lines[i];
-      const hm = line.match(/^(#{1,3})\s+(.+)$/);
-      if (hm) { out += '<h' + hm[1].length + '>' + inlineMd(hm[2]) + '</h' + hm[1].length + '>'; i++; continue; }
-      if (/^[-*]{3,}$/.test(line.trim())) { out += '<hr>'; i++; continue; }
-      if (/^[\s]*[-*+]\s/.test(line)) {
-        out += '<ul>';
-        while (i < lines.length && /^[\s]*[-*+]\s/.test(lines[i])) {
-          out += '<li>' + inlineMd(lines[i].replace(/^[\s]*[-*+]\s+/, '')) + '</li>';
-          i++;
-        }
-        out += '</ul>';
-        continue;
+      const heading = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+      if (heading) {
+        const level = Math.min(heading[1].length, 3);
+        out += '<h' + level + '>' + inlineMd(heading[2]) + '</h' + level + '>';
+        i++;
+      } else if (/^([-*_])\1{2,}$/.test(line.trim())) {
+        out += '<hr>';
+        i++;
+      } else if (LIST_ITEM.test(line)) {
+        const list = renderList(lines, i);
+        out += list.html;
+        i = list.end;
+      } else if (line.includes('|') && i + 1 < lines.length && TABLE_LINE.test(lines[i + 1])) {
+        out += '<table>' + tableRow(line, 'th');
+        for (i += 2; i < lines.length && lines[i].includes('|'); i++) out += tableRow(lines[i], 'td');
+        out += '</table>';
+      } else if (/^>\s?/.test(line)) {
+        const quote = [];
+        for (; i < lines.length && /^>/.test(lines[i]); i++) quote.push(inlineMd(lines[i].replace(/^>\s?/, '')));
+        out += '<blockquote>' + quote.join('<br>') + '</blockquote>';
+      } else {
+        out += inlineMd(line) + '<br>';
+        i++;
       }
-      if (/^[\s]*\d+\.\s/.test(line)) {
-        out += '<ol>';
-        while (i < lines.length && /^[\s]*\d+\.\s/.test(lines[i])) {
-          out += '<li>' + inlineMd(lines[i].replace(/^[\s]*\d+\.\s+/, '')) + '</li>';
-          i++;
-        }
-        out += '</ol>';
-        continue;
-      }
-      if (!line.trim()) { out += '<br>'; i++; continue; }
-      out += inlineMd(line) + '<br>';
-      i++;
     }
-  }
+  });
   return out;
+}
+
+// ── Model choice ──────────────────────────────────────────────────────────────
+/** The wanted model, or another size of it if it is gone. */
+function pickModel(models, wanted) {
+  if (!wanted) return undefined;
+  const name = wanted.split(':')[0];
+  return models.find(m => m === wanted) || models.find(m => m.split(':')[0] === name);
 }
 
 // ── Copy icon SVGs ────────────────────────────────────────────────────────────
@@ -392,13 +445,7 @@ function receiveModels(models, backend) {
   backendBadge.textContent = backend;
   if (!models.length) { modelName.textContent = 'no models'; return; }
   const saved = window.savedModel; window.savedModel = null;
-  if (saved) {
-    const match = models.find(m => m === saved || m.startsWith(saved.split(':')[0]));
-    if (match) model = match;
-  }
-  if (!model) model = models[0];
-  const match = models.find(m => m === model || m.startsWith(model.split(':')[0]));
-  model = match || models[0];
+  model = pickModel(models, saved) || pickModel(models, model) || models[0];
   modelName.textContent = model.split(':')[0];
   modelDropdown.innerHTML = '';
   models.forEach(m => {
