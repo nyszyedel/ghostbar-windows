@@ -118,11 +118,13 @@ public partial class ProjectTools : IToolExecutor
     public string Resolve(string path, bool forWrite = false)
     {
         if (string.IsNullOrWhiteSpace(path)) path = ".";
+        // Before GetFullPath, because that already turns the short name of an existing file into the full one.
+        if (!Path.IsPathRooted(path)) RefuseAliases(path, path.Split('/', '\\'));
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(Root, path)));
         if (!IsInside(full)) throw new ToolException($"'{path}' is outside the project folder.");
 
         var segments = Segments(full);
-        if (segments.Any(IsAlias)) throw new ToolException($"'{path}' is a short name or a stream. Use the full file name.");
+        RefuseAliases(path, segments);
         if (forWrite && segments.Any(s => s.Equals(".git", StringComparison.OrdinalIgnoreCase)))
             throw new ToolException("writing inside .git is not allowed.");
 
@@ -132,6 +134,11 @@ public partial class ProjectTools : IToolExecutor
             if (link != null) throw new ToolException($"'{path}' goes through a link, which is not allowed.");
         }
         return full;
+    }
+
+    private static void RefuseAliases(string path, string[] segments)
+    {
+        if (segments.Any(IsAlias)) throw new ToolException($"'{path}' is a short name or a stream. Use the full file name.");
     }
 
     /// <summary>Windows opens .git also as GIT~1 and .env also as .env::$DATA, which would get around the checks.</summary>
