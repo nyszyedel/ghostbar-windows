@@ -39,6 +39,24 @@ public class ToolLoopTests : IDisposable
         return (text.ToString(), isError, notices);
     }
 
+    private class BrokenTools : IToolExecutor
+    {
+        public JsonArray Definitions => [];
+        public Task<string> ExecuteAsync(string name, string arguments, CancellationToken ct) =>
+            throw new NotSupportedException("no such drive");
+    }
+
+    [Fact]
+    public async Task UnexpectedError_EndsTheAnswer()
+    {
+        using var server = new FakeServer(FakeServer.Lines(ToolCallChunks("call_1", "read_file", """{"path":"a.txt"}""")));
+
+        var (text, isError, _) = await Run(server, new BrokenTools());
+
+        Assert.Contains("no such drive", text);
+        Assert.True(isError);
+    }
+
     [Fact]
     public async Task ToolCall_IsExecuted_AndResultSentBack()
     {

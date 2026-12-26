@@ -68,6 +68,13 @@ public class ChatRunner(ModelRouter router)
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
+        catch (Exception e)
+        {
+            // Nobody waits for this task, so without this the chat would show a running answer forever.
+            BackendClient.Log($"chat failed: {e}");
+            cb.Token($"Something went wrong: {e.Message}");
+            cb.End(true);
+        }
     }
 
     private async Task<StreamResult> RequestWithFallbackAsync(JsonArray msgs, string selected, IReadOnlyList<string> order,
