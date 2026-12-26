@@ -42,7 +42,7 @@ public class Settings
                     Convert.FromBase64String(ProtectedApiKey), null, DataProtectionScope.CurrentUser);
                 return Encoding.UTF8.GetString(plain);
             }
-            catch (CryptographicException) { return ""; }
+            catch (Exception e) when (e is CryptographicException or FormatException) { return ""; }
         }
         set
         {
@@ -66,13 +66,27 @@ public class Settings
 
     private static Settings Load()
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings(); }
-        catch { return new Settings(); }
+        try
+        {
+            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+        }
+        catch (JsonException)
+        {
+            File.Copy(FilePath, FilePath + ".broken", overwrite: true);
+            return new Settings();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Settings();
+        }
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        // Replaced in one step, so a crash while saving does not cost the API key.
+        var draft = FilePath + ".tmp";
+        File.WriteAllText(draft, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(draft, FilePath, overwrite: true);
     }
 }
