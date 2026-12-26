@@ -19,6 +19,15 @@ public static class BackendClient
     public static Action<string> Log { get; set; } = _ => { };
     public static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Local servers first load the model into memory, which takes minutes for a large one.</summary>
+    public static TimeSpan LocalFirstAnswerTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    private static TimeSpan FirstAnswerTimeout(BackendOptions o)
+    {
+        var local = o.Type == BackendType.Ollama || Uri.TryCreate(o.Url, UriKind.Absolute, out var url) && url.IsLoopback;
+        return local ? LocalFirstAnswerTimeout : IdleTimeout;
+    }
+
     public static string ModelsEndpoint(BackendOptions o) =>
         o.Type == BackendType.Ollama ? $"{BaseUrl(o)}/api/tags" : $"{BaseUrl(o)}/models";
 
@@ -161,7 +170,7 @@ public static class BackendClient
             using var req = BuildChatRequest(msgs, model, o, tools, out var parser);
             Log($"stream start backend={o.Type} model={model} tools={tools != null}");
             using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            idle.CancelAfter(IdleTimeout);
+            idle.CancelAfter(FirstAnswerTimeout(o));
             using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, idle.Token);
             if (!resp.IsSuccessStatusCode)
             {
@@ -174,7 +183,7 @@ public static class BackendClient
             using var reader = new StreamReader(await resp.Content.ReadAsStreamAsync(idle.Token), Encoding.UTF8);
             while (true)
             {
-                idle.CancelAfter(IdleTimeout);
+                idle.CancelAfter(text.Length > 0 ? IdleTimeout : FirstAnswerTimeout(o));
                 var line = await reader.ReadLineAsync(idle.Token);
                 if (line == null) break;
                 if (line.Length == 0) continue;

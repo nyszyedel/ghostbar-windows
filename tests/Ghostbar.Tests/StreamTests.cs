@@ -10,7 +10,11 @@ public class StreamTests : IDisposable
         new JsonObject { ["role"] = "user", ["content"] = "hello" });
 
     public StreamTests() => BackendClient.IdleTimeout = TimeSpan.FromSeconds(5);
-    public void Dispose() => BackendClient.IdleTimeout = TimeSpan.FromSeconds(30);
+    public void Dispose()
+    {
+        BackendClient.IdleTimeout = TimeSpan.FromSeconds(30);
+        BackendClient.LocalFirstAnswerTimeout = TimeSpan.FromMinutes(5);
+    }
 
     private static async Task<(string text, bool? isError, bool ended)> Run(
         BackendOptions o, string? image = null, CancellationToken ct = default)
@@ -142,12 +146,31 @@ public class StreamTests : IDisposable
     [Fact]
     public async Task SilentServer_TimesOut()
     {
-        BackendClient.IdleTimeout = TimeSpan.FromMilliseconds(300);
+        BackendClient.LocalFirstAnswerTimeout = TimeSpan.FromMilliseconds(300);
         using var server = new FakeServer(FakeServer.Hang());
         var (text, isError, _) = await Run(new(BackendType.OpenAI, server.Url, "k"));
 
         Assert.True(isError);
         Assert.Contains("timed out", text);
+    }
+
+    [Fact]
+    public async Task LocalServer_HasTimeToLoadTheModel_ButNotToStopInTheMiddle()
+    {
+        BackendClient.IdleTimeout = TimeSpan.FromMilliseconds(300);
+        using var server = new FakeServer(async (ctx, _, ct) =>
+        {
+            await Task.Delay(900, ct);
+            await ctx.Response.OutputStream.WriteAsync("""{"message":{"content":"ready"}}"""u8.ToArray(), ct);
+            await ctx.Response.OutputStream.WriteAsync("\n"u8.ToArray(), ct);
+            await ctx.Response.OutputStream.FlushAsync(ct);
+            await Task.Delay(Timeout.Infinite, ct);
+        });
+        var (text, isError, _) = await Run(new(BackendType.Ollama, server.Url, ""));
+
+        Assert.StartsWith("ready", text);
+        Assert.Contains("timed out", text);
+        Assert.True(isError);
     }
 
     [Fact]

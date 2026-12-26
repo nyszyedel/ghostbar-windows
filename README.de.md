@@ -273,7 +273,7 @@ Den Text kannst du markieren, kopieren und weitergeben.
 | `Connection refused at … Is the server running?` | Ollama/LM Studio nicht gestartet, falscher Port |
 | `Host not found` | Tippfehler in der URL oder kein Internet |
 | `Invalid URL` | URL unvollständig (`http://` fehlt) |
-| `No answer … (timed out)` | Server antwortet 30 Sekunden lang nicht |
+| `No answer … (timed out)` | Server antwortet 30 Sekunden lang nicht. Lokale Server haben für das erste Wort 5 Minuten, weil sie erst das Modell laden |
 | `The backend answered but sent no text` | Antwort ohne Inhalt, meist falscher Modellname |
 
 ## Automatische Tests
