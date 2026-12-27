@@ -8,7 +8,7 @@ public interface IToolExecutor
     Task<string> ExecuteAsync(string name, string arguments, CancellationToken ct);
 }
 
-public record ChatCallbacks(Action<string> Token, Action<string> Notice, Action<string> ModelUsed, Action<bool> End);
+public record ChatCallbacks(Action<string> Token, Action<string> Error, Action<string> Notice, Action<string> ModelUsed, Action<bool> End);
 
 public class ChatRunner(ModelRouter router)
 {
@@ -27,7 +27,7 @@ public class ChatRunner(ModelRouter router)
                 if (result.Cancelled) return;
                 if (!result.Ok)
                 {
-                    cb.Token(result.Error);
+                    cb.Error(result.Error);
                     cb.End(true);
                     return;
                 }
@@ -72,7 +72,7 @@ public class ChatRunner(ModelRouter router)
         {
             // Nobody waits for this task, so without this the chat would show a running answer forever.
             BackendClient.Log($"chat failed: {e}");
-            cb.Token($"Something went wrong: {e.Message}");
+            cb.Error($"Something went wrong: {e.Message}");
             cb.End(true);
         }
     }

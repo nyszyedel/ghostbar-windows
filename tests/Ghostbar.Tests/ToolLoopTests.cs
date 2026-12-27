@@ -35,7 +35,7 @@ public class ToolLoopTests : IDisposable
         await new ChatRunner(new ModelRouter()) { MaxToolRounds = maxRounds }.RunAsync(
             new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "what is in a.txt?" }),
             "m", ["m"], null, new BackendOptions(BackendType.OpenAI, server.Url, "k"), tools,
-            new ChatCallbacks(t => text.Append(t), notices.Add, _ => { }, e => isError = e), CancellationToken.None);
+            new ChatCallbacks(t => text.Append(t), e => text.Append(e), notices.Add, _ => { }, e => isError = e), CancellationToken.None);
         return (text.ToString(), isError, notices);
     }
 
@@ -142,7 +142,7 @@ public class ToolLoopTests : IDisposable
         await new ChatRunner(new ModelRouter()).RunAsync(
             new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "x" }), "m", ["m"], null,
             new BackendOptions(BackendType.Ollama, server.Url, ""), new ProjectTools(root, (_, _) => Task.FromResult(true)),
-            new ChatCallbacks(_ => { }, _ => { }, _ => { }, _ => { }), CancellationToken.None);
+            new ChatCallbacks(_ => { }, _ => { }, _ => { }, _ => { }, _ => { }), CancellationToken.None);
 
         Assert.Null(server.LastBody!["tools"]);
     }

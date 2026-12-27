@@ -153,6 +153,7 @@ html,body{height:100%;background:transparent;color:var(--text);
 .tools{margin-bottom:8px;display:flex;flex-direction:column;gap:3px}
 .tool-line{font-size:10.5px;color:var(--muted)}
 .notice{font-size:10.5px;color:#fbbf24}
+.stream-error{font-size:11px;color:var(--error);white-space:pre-wrap;word-break:break-word;margin-top:6px}
 .sys-notice{font-size:10.5px;color:#fbbf24;margin:0 0 12px}
 .change{border:1px solid var(--border);border-radius:6px;margin:4px 0;overflow:hidden}
 .change-head{font-size:11px;padding:6px 10px;background:rgba(0,0,0,.25);color:var(--text)}
@@ -218,6 +219,12 @@ let lastUserText = '';
 let lastScreenshot = null;
 let _messagesLenBeforeLastUser = 0;
 let streamStartTime = 0, tokenCount = 0;
+
+// The newest messages for the AI. Some providers refuse a conversation that starts with an answer.
+function recentMessages(all) {
+  const recent = all.slice(-CTX_WINDOW);
+  return recent.slice(Math.max(0, recent.findIndex(m => m.role === 'user')));
+}
 
 function setSavedModel(m) { window.savedModel = m; }
 
@@ -724,6 +731,15 @@ function changeResolved(id, approved) {
   card.querySelector('.change-status').textContent = approved ? '✓ applied' : '✗ rejected';
 }
 
+// Errors are not part of the answer, otherwise the AI would read them as its own words.
+function showError(text) {
+  if (!currentBody) return;
+  const div = document.createElement('div');
+  div.className = 'stream-error';
+  div.textContent = text.trim();
+  currentBody.closest('.msg').appendChild(div);
+}
+
 function showStreamStats() {
   if (!currentBody || !streamStartTime) return;
   const elapsed = (Date.now() - streamStartTime) / 1000;
@@ -756,7 +772,9 @@ function endStream(isError) {
     retryBtn.textContent = '↺ retry';
     retryBtn.addEventListener('click', () => {
       messages.length = _messagesLenBeforeLastUser;
-      if (msgDiv) msgDiv.remove();
+      const question = msgDiv.previousElementSibling;
+      if (question && question.classList.contains('user')) question.remove();
+      msgDiv.remove();
       sendText(lastUserText, lastScreenshot);
     });
     if (msgDiv) msgDiv.appendChild(retryBtn);
@@ -815,6 +833,7 @@ function onScreenshotError() {
 function sendText(text, withScreenshot) {
   if (busy || !text) return;
   modelDropdown.classList.remove('open');
+  document.querySelectorAll('.retry-btn').forEach(b => b.remove());
   const hasImg = !!(withScreenshot || hasScreenshot);
   addMsg('user').textContent = text + (hasImg ? ' 📎' : '');
   currentBody = addMsg('ai');
@@ -829,7 +848,7 @@ function sendText(text, withScreenshot) {
   if (hasScreenshot) clearScreenshotUI();
   const ctx = hasImg
     ? [messages[messages.length - 1]]
-    : (messages.length > CTX_WINDOW ? messages.slice(-CTX_WINDOW) : messages);
+    : recentMessages(messages);
   window.webkit.messageHandlers.sendMessage.postMessage({messages: ctx, model: model, screenshot: hasImg || null});
 }
 

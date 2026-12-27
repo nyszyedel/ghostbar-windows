@@ -8,18 +8,19 @@ public class FallbackTests
 {
     private static readonly JsonArray History = new(new JsonObject { ["role"] = "user", ["content"] = "hi" });
 
-    private record Run(string Text, bool? IsError, List<string> Notices, List<string> Models);
+    private record Run(string Text, string Error, bool? IsError, List<string> Notices, List<string> Models);
 
     private static async Task<Run> Go(FakeServer server, string selected, IReadOnlyList<string> order, ModelRouter? router = null)
     {
         var text = new System.Text.StringBuilder();
+        var errors = new System.Text.StringBuilder();
         var notices = new List<string>();
         var models = new List<string>();
         bool? isError = null;
         await new ChatRunner(router ?? new ModelRouter()).RunAsync(History, selected, order, null,
             new BackendOptions(BackendType.OpenAI, server.Url, "k"), null,
-            new ChatCallbacks(t => text.Append(t), notices.Add, models.Add, e => isError = e), CancellationToken.None);
-        return new Run(text.ToString(), isError, notices, models);
+            new ChatCallbacks(t => text.Append(t), e => errors.Append(e), notices.Add, models.Add, e => isError = e), CancellationToken.None);
+        return new Run(text.ToString(), errors.ToString(), isError, notices, models);
     }
 
     private static List<string> Tried(FakeServer server) =>
@@ -56,7 +57,7 @@ public class FallbackTests
         var run = await Go(server, ModelRouter.Auto, ["a", "b", "c"]);
 
         Assert.True(run.IsError);
-        Assert.Contains("HTTP 401", run.Text);
+        Assert.Contains("HTTP 401", run.Error);
         Assert.Equal(["a"], Tried(server));
     }
 
@@ -71,8 +72,8 @@ public class FallbackTests
         var run = await Go(server, ModelRouter.Auto, ["a", "b"]);
 
         Assert.True(run.IsError);
-        Assert.StartsWith("half ", run.Text);
-        Assert.Contains("HTTP 503", run.Text);
+        Assert.Equal("half ", run.Text);
+        Assert.Contains("HTTP 503", run.Error);
         Assert.Equal(["a"], Tried(server));
     }
 
@@ -112,7 +113,7 @@ public class FallbackTests
         Assert.True(run.IsError);
         Assert.Equal(["a", "b", "c"], Tried(server));
         Assert.Contains("All 3 models failed.", run.Notices);
-        Assert.Equal(1, run.Text.Split("HTTP 429").Length - 1);
+        Assert.Equal(1, run.Error.Split("HTTP 429").Length - 1);
     }
 
     [Fact]
@@ -152,6 +153,6 @@ public class FallbackTests
         var run = await Go(server, ModelRouter.Auto, []);
 
         Assert.True(run.IsError);
-        Assert.Contains("No models available", run.Text);
+        Assert.Contains("No models available", run.Error);
     }
 }

@@ -280,7 +280,7 @@ Den Text kannst du markieren, kopieren und weitergeben.
 
 Ich selbst habe kein Windows-Gerät, deshalb prüfen zwei Testarten die App, ohne dass du etwas installieren musst.
 
-**Unit-Tests (`tests/Ghostbar.Tests`, 105 Tests):** Sie starten einen Fake-Server und prüfen:
+**Unit-Tests (`tests/Ghostbar.Tests`, 118 Tests):** Sie starten einen Fake-Server und prüfen:
 - Kommunikation mit Ollama, OpenAI-kompatiblen Servern und Anthropic: Streaming, Header (`Authorization`, `x-api-key`), Systemprompt, Bild-Anhang, Modellliste, jede Fehlermeldung aus der Tabelle oben, Abbruch und Timeout.
 - Automatische Modellwahl: Wechsel bei 429/500/503/404/400/403 und leerer Antwort, kein Wechsel bei 401 und bei Fehlern mitten im Text, Pausen, Tageskontingent bis Mitternacht Pacific, Reihenfolge.
 - Werkzeuge: Tool-Aufrufe, die in Stücken gestreamt werden (inklusive Geminis `thought_signature`), Rückgabe der Ergebnisse, Abbruch nach 15 Schritten, Bestätigen/Ablehnen von Änderungen.
@@ -319,7 +319,7 @@ Was die Tests **nicht** beweisen: Ob das Fenster in Zoom/Teams/OBS wirklich fehl
 
 - Hotkeys nutzen Ctrl+Shift statt ⌘⌥ (Ctrl+Alt ist unter Windows AltGr).
 - Hotkeys brauchen immer eine Taste; Modifier-only-Kürzel gibt es nicht.
-- Modellauswahl erfolgt im Chat-Header; sie wird nicht über Neustarts gespeichert.
+- Modellauswahl erfolgt im Chat-Header.
 
 ## Lizenz
 

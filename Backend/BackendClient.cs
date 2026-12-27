@@ -124,7 +124,7 @@ public static class BackendClient
     public static Task StreamAsync(JsonArray messages, string model, string? image, BackendOptions o,
         Action<string> onToken, Action<bool> onEnd, CancellationToken ct) =>
         new ChatRunner(new ModelRouter()).RunAsync(messages, model, [model], image, o, null,
-            new ChatCallbacks(onToken, _ => { }, _ => { }, onEnd), ct);
+            new ChatCallbacks(onToken, onToken, _ => { }, _ => { }, onEnd), ct);
 
     public static JsonArray PrepareMessages(JsonArray history, string? image, BackendOptions o)
     {

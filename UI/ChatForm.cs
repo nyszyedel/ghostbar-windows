@@ -314,6 +314,7 @@ class ChatForm : StealthForm
         var cts = streamCts = new CancellationTokenSource();
         var callbacks = new ChatCallbacks(
             token => Script($"appendToken({Js(token)})"),
+            error => Script($"showError({Js(error)})"),
             notice =>
             {
                 Logger.Write($"notice {notice}");

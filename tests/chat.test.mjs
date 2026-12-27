@@ -8,6 +8,8 @@ const start = page.indexOf('// ── Markdown');
 const end = page.indexOf('// ── Copy icon SVGs');
 const { renderMarkdown, pickModel } = new Function(
   page.slice(start, end) + '; return { renderMarkdown, pickModel };')();
+const recentMessages = new Function(
+  page.match(/const CTX_WINDOW.*/)[0] + page.match(/function recentMessages[\s\S]*?\n}/)[0] + '; return recentMessages;')();
 
 test('formats text', () => {
   assert.equal(renderMarkdown('a **b** *c* ~~d~~'), 'a <strong>b</strong> <em>c</em> <del>d</del><br>');
@@ -62,4 +64,13 @@ test('picks the saved model, not another size of it', () => {
   assert.equal(pickModel(['llama3:8b', 'qwen:7b'], 'llama3:70b'), 'llama3:8b');
   assert.equal(pickModel(['gpt-4o-mini', 'gpt-4o'], 'gpt-4'), undefined);
   assert.equal(pickModel(['a'], ''), undefined);
+});
+
+test('sends recent messages starting with a question', () => {
+  const all = Array.from({ length: 25 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: String(i) }));
+  const recent = recentMessages(all);
+  assert.equal(recent[0].role, 'user');
+  assert.equal(recent.at(-1).content, '24');
+  assert.equal(recent.length, 19);
+  assert.deepEqual(recentMessages(all.slice(0, 3)), all.slice(0, 3));
 });

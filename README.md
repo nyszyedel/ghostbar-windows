@@ -280,7 +280,7 @@ You can select, copy and share the text.
 
 I do not have a Windows machine myself, so two kinds of tests check the app without you having to install anything.
 
-**Unit tests (`tests/Ghostbar.Tests`, 105 tests):** They start a fake server and check:
+**Unit tests (`tests/Ghostbar.Tests`, 118 tests):** They start a fake server and check:
 - Communication with Ollama, OpenAI-compatible servers and Anthropic: streaming, headers (`Authorization`, `x-api-key`), system prompt, image attachment, model list, every error message from the table above, cancellation and timeout.
 - Automatic model selection: switching on 429/500/503/404/400/403 and empty answers, no switch on 401 or on errors mid-answer, pauses, daily quota until midnight Pacific, ordering.
 - Tools: tool calls streamed in pieces (including Gemini's `thought_signature`), sending results back, stopping after 15 steps, approving/rejecting changes.
@@ -319,7 +319,7 @@ What the tests do **not** prove: whether the window is really missing in Zoom/Te
 
 - Hotkeys use Ctrl+Shift instead of ⌘⌥ (Ctrl+Alt is AltGr on Windows).
 - Hotkeys always need a key; modifier-only shortcuts do not exist.
-- The model is chosen in the chat header and is not remembered across restarts.
+- The model is chosen in the chat header.
 
 ## License
 
