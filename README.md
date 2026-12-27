@@ -193,6 +193,7 @@ Each step shows up in the chat as a grey line (`📄 reads src/App.cs`). Every c
 | New line | Shift+Enter |
 
 - Move: drag the header (top bar). Resize: drag the edges. Position and size are remembered.
+- Pencil icon: start a new chat. The AI forgets the previous messages.
 - Gear icon: Settings. **Quit Ghostbar** is there too.
 - The × in the chat only hides the window, the app keeps running.
 

@@ -193,6 +193,7 @@ Im Chat siehst du jeden Schritt als graue Zeile (`📄 reads src/App.cs`). Jede 
 | Neue Zeile | Shift+Enter |
 
 - Verschieben: Header (obere Leiste) ziehen. Größe ändern: an den Rändern ziehen. Position und Größe bleiben gespeichert.
+- Stift: neuer Chat. Die KI vergisst die bisherigen Nachrichten.
 - Zahnrad: Settings. Dort steht auch **Quit Ghostbar** zum Beenden.
 - × im Chat versteckt nur das Fenster, die App läuft weiter.
 
