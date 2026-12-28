@@ -27,7 +27,7 @@ public class ChatRunner(ModelRouter router)
         try
         {
             var msgs = BackendClient.PrepareMessages(history, images, o);
-            var toolDefs = tools != null && BackendClient.SupportsTools(o.Type) ? tools.Definitions : null;
+            var toolDefs = tools?.Definitions;
             for (var round = 0; ; round++)
             {
                 var result = await RequestWithFallbackAsync(msgs, selected, order, o, toolDefs, cb, ct);
@@ -104,6 +104,11 @@ public class ChatRunner(ModelRouter router)
             var model = candidates[i];
             cb.ModelUsed(model);
             var result = await BackendClient.StreamOnceAsync(msgs, model, o, tools, cb.Token, cb.Thought, ct);
+            if (tools != null && HasNoTools(result))
+            {
+                cb.Notice($"{model} cannot use tools, so it only knows the folder structure and the README.");
+                result = await BackendClient.StreamOnceAsync(msgs, model, o, null, cb.Token, cb.Thought, ct);
+            }
             if (result.Cancelled) return result;
             if (result.Ok && (result.Text.Length > 0 || result.ToolCalls.Count > 0))
             {
@@ -131,4 +136,8 @@ public class ChatRunner(ModelRouter router)
         if (candidates.Count > 1) cb.Notice($"All {candidates.Count} models failed.");
         return last!;
     }
+
+    /// <summary>Ollama rejects a request with tools if the model does not know them.</summary>
+    private static bool HasNoTools(StreamResult result) =>
+        result.Status == 400 && result.Body.Contains("does not support tools", StringComparison.OrdinalIgnoreCase);
 }

@@ -42,16 +42,13 @@ public partial class ProjectTools : IToolExecutor
 
     public JsonArray Definitions => (JsonArray)JsonNode.Parse(DefinitionsJson)!;
 
-    public string SystemPrompt(bool toolsEnabled)
+    public string SystemPrompt()
     {
         var sb = new StringBuilder();
         sb.AppendLine($"You are helping with the project in the folder \"{Path.GetFileName(Root)}\".");
-        if (toolsEnabled)
-        {
-            sb.AppendLine("Use the tools list_dir, read_file and search to look at the project before answering or changing code.");
-            sb.AppendLine("Use edit_file for small changes and write_file for new files or full rewrites. Read a file before editing it.");
-            sb.AppendLine("All paths are relative to the project root. The user approves every change, so explain briefly what you change and why.");
-        }
+        sb.AppendLine("Use the tools list_dir, read_file and search to look at the project before answering or changing code.");
+        sb.AppendLine("Use edit_file for small changes and write_file for new files or full rewrites. Read a file before editing it.");
+        sb.AppendLine("All paths are relative to the project root. The user approves every change, so explain briefly what you change and why.");
         sb.AppendLine();
         sb.AppendLine("Project structure (top levels):");
         sb.AppendLine(ListDir(".", 2, 150));

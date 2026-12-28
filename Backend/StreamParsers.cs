@@ -11,6 +11,9 @@ public interface IStreamParser
 
     /// <summary>Whether the model had to stop because the answer reached the maximum length.</summary>
     bool IsCutOff(string line);
+
+    /// <summary>Parts of tool calls in the form of OpenAI, where the arguments may arrive in pieces.</summary>
+    JsonArray? ToolCalls(string line);
 }
 
 static class SseLine
@@ -42,6 +45,20 @@ public class OllamaStreamParser : IStreamParser
         SseLine.Str(SseLine.At(SseLine.At(SseLine.Parse(line), "message"), "thinking"));
 
     public bool IsCutOff(string line) => SseLine.Str(SseLine.At(SseLine.Parse(line), "done_reason")) == "length";
+
+    /// <summary>Ollama sends whole calls, with the arguments as an object and without an index.</summary>
+    public JsonArray? ToolCalls(string line)
+    {
+        if (SseLine.At(SseLine.At(SseLine.Parse(line), "message"), "tool_calls") is not JsonArray calls) return null;
+        return new JsonArray(calls.Select(call => SseLine.At(call, "function")).Select(function => (JsonNode)new JsonObject
+        {
+            ["function"] = new JsonObject
+            {
+                ["name"] = SseLine.Str(SseLine.At(function, "name")),
+                ["arguments"] = SseLine.At(function, "arguments")?.ToJsonString() ?? "{}",
+            },
+        }).ToArray());
+    }
 }
 
 public class AnthropicStreamParser : IStreamParser
@@ -52,6 +69,27 @@ public class AnthropicStreamParser : IStreamParser
 
     public bool IsCutOff(string line) =>
         SseLine.Str(SseLine.At(SseLine.At(SseLine.Parse(SseLine.Payload(line)), "delta"), "stop_reason")) == "max_tokens";
+
+    /// <summary>The first event of a call has its name, the ones after it the arguments as pieces of JSON.</summary>
+    public JsonArray? ToolCalls(string line)
+    {
+        var j = SseLine.Parse(SseLine.Payload(line));
+        var block = SseLine.At(j, "content_block");
+        if (SseLine.Str(SseLine.At(block, "type")) == "tool_use")
+        {
+            var function = new JsonObject { ["name"] = SseLine.Str(SseLine.At(block, "name")) };
+            return Part(j, new JsonObject { ["id"] = SseLine.Str(SseLine.At(block, "id")), ["function"] = function });
+        }
+        return Delta(line, "input_json_delta", "partial_json") is { } arguments
+            ? Part(j, new JsonObject { ["function"] = new JsonObject { ["arguments"] = arguments } })
+            : null;
+    }
+
+    private static JsonArray Part(JsonNode? j, JsonObject call)
+    {
+        call["index"] = SseLine.At(j, "index")?.DeepClone();
+        return new JsonArray(call);
+    }
 
     private static string? Delta(string line, string type, string key)
     {
@@ -74,6 +112,8 @@ public class OpenAIStreamParser : IStreamParser
     }
 
     public bool IsCutOff(string line) => SseLine.Str(SseLine.At(Choice(line), "finish_reason")) == "length";
+
+    public JsonArray? ToolCalls(string line) => SseLine.At(Delta(line), "tool_calls") as JsonArray;
 
     private static JsonNode? Delta(string line) => SseLine.At(Choice(line), "delta");
 
@@ -106,13 +146,9 @@ class ToolCallAccumulator
 {
     private readonly SortedDictionary<int, JsonObject> calls = new();
 
-    public void Add(string line)
+    public void Add(JsonArray? parts)
     {
-        var choices = SseLine.At(SseLine.Parse(SseLine.Payload(line)), "choices") as JsonArray;
-        var delta = choices is { Count: > 0 } ? SseLine.At(choices[0], "delta") : null;
-        if (SseLine.At(delta, "tool_calls") is not JsonArray deltas) return;
-
-        foreach (var part in deltas.OfType<JsonObject>())
+        foreach (var part in (parts ?? []).OfType<JsonObject>())
         {
             var index = SseLine.At(part, "index") is JsonValue v && v.TryGetValue<int>(out var i) ? i : calls.Count;
             if (!calls.TryGetValue(index, out var slot)) calls[index] = slot = new JsonObject();

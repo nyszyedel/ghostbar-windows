@@ -303,10 +303,9 @@ class ChatForm : StealthForm
         IToolExecutor? executor = null;
         if (tools != null)
         {
-            var toolsEnabled = BackendClient.SupportsTools(cfg.BackendType);
-            var projectPrompt = tools.SystemPrompt(toolsEnabled);
+            var projectPrompt = tools.SystemPrompt();
             options = options with { SystemPrompt = options.SystemPrompt.Length > 0 ? $"{options.SystemPrompt}\n\n{projectPrompt}" : projectPrompt };
-            if (toolsEnabled) executor = tools;
+            executor = tools;
         }
         var order = ModelRouter.Order(AvailableModels, cfg.ModelOrder, cfg.DisabledModels);
 

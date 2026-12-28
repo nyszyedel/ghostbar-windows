@@ -178,7 +178,7 @@ Im Chat siehst du jeden Schritt als graue Zeile (`📄 reads src/App.cs`). Jede 
 - Dateien behalten ihre Kodierung, auch ältere in Windows-1252 mit Umlauten.
 - Kein Löschen, keine Befehle oder Programme, kein Internet.
 - Höchstens 15 Werkzeug-Schritte pro Nachricht.
-- Die Werkzeuge funktionieren mit Gemini und anderen OpenAI-kompatiblen Anbietern (OpenAI, OpenRouter, LM Studio …). Bei Ollama und Anthropic bekommt die KI nur die Ordnerstruktur und README als Kontext.
+- Die Werkzeuge funktionieren mit jedem Backend. Bei Ollama muss das Modell Werkzeuge kennen (z. B. `qwen3` oder `llama3.1`). Kennt es keine, sagt das eine gelbe Zeile, und die KI bekommt nur die Ordnerstruktur und README als Kontext.
 - Dateiinhalte kosten Token. Im kostenlosen Gemini-Tarif ist das Limit damit schneller erreicht, die automatische Modellwahl fängt das teilweise ab.
 - Die KI sieht nur ihre letzte Antwort, nicht die gelesenen Dateien der vorigen Nachricht. Bei einer Folgefrage liest sie die Dateien bei Bedarf neu.
 

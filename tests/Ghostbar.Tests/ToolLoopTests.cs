@@ -134,16 +134,4 @@ public class ToolLoopTests : IDisposable
             Assert.Contains(approve ? "Edited a.txt" : "rejected", toolResult);
         }
     }
-
-    [Fact]
-    public async Task Tools_AreNotSent_ToBackendsWithoutToolSupport()
-    {
-        using var server = new FakeServer(FakeServer.Lines("""{"message":{"content":"hi"},"done":false}"""));
-        await new ChatRunner(new ModelRouter()).RunAsync(
-            new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "x" }), "m", ["m"], null,
-            new BackendOptions(BackendType.Ollama, server.Url, ""), new ProjectTools(root, (_, _) => Task.FromResult(true)),
-            new ChatCallbacks(_ => { }, _ => { }, _ => { }, _ => { }, _ => { }), CancellationToken.None);
-
-        Assert.Null(server.LastBody!["tools"]);
-    }
 }

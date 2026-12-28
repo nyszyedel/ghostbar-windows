@@ -178,7 +178,7 @@ Each step shows up in the chat as a grey line (`📄 reads src/App.cs`). Every c
 - Files keep their encoding, also older ones in Windows-1252 with umlauts.
 - No deleting, no commands or programs, no internet.
 - At most 15 tool steps per message.
-- The tools work with Gemini and other OpenAI-compatible providers (OpenAI, OpenRouter, LM Studio …). With Ollama and Anthropic the AI only gets the folder structure and README as context.
+- The tools work with every backend. With Ollama the model has to know tools (e.g. `qwen3` or `llama3.1`). If it does not, a yellow line says so and the AI only gets the folder structure and README as context.
 - File contents cost tokens. On the free Gemini tier you hit the limit sooner; automatic model selection partly absorbs that.
 - The AI only sees its last answer, not the files it read for the previous message. For a follow-up question it reads them again if needed.
 

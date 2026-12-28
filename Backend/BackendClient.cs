@@ -35,8 +35,6 @@ public static class BackendClient
     private static string BaseUrl(BackendOptions o) =>
         o.Type == BackendType.Anthropic && o.Url.Length == 0 ? AnthropicDefaultUrl : o.Url.TrimEnd('/');
 
-    public static bool SupportsTools(BackendType type) => type is BackendType.OpenAI or BackendType.OpenRouter;
-
     public static HttpRequestMessage ModelsRequest(BackendOptions o)
     {
         var req = new HttpRequestMessage(HttpMethod.Get, ModelsEndpoint(o));
@@ -199,8 +197,7 @@ public static class BackendClient
                     Log($"stream error event model={model} status={errorStatus}");
                     return Fail(errorStatus, FormatStatus(errorStatus, errorBody), errorBody);
                 }
-                if (o.Type != BackendType.Ollama && o.Type != BackendType.Anthropic)
-                    toolCalls.Add(line);
+                toolCalls.Add(parser.ToolCalls(line));
                 cutOff |= parser.IsCutOff(line);
                 if (parser.Thought(line) is { } thought)
                 {
@@ -244,11 +241,12 @@ public static class BackendClient
         {
             case BackendType.Ollama:
                 parser = new OllamaStreamParser();
-                return Post($"{BaseUrl(o)}/api/chat",
-                    new JsonObject { ["model"] = model, ["messages"] = msgs.DeepClone(), ["stream"] = true });
+                var chat = new JsonObject { ["model"] = model, ["messages"] = ToolMessages.ForOllama(msgs), ["stream"] = true };
+                if (tools != null) chat["tools"] = tools.DeepClone();
+                return Post($"{BaseUrl(o)}/api/chat", chat);
             case BackendType.Anthropic:
                 parser = new AnthropicStreamParser();
-                return AnthropicRequest(msgs, model, o);
+                return AnthropicRequest(msgs, model, o, tools);
             default:
                 parser = new OpenAIStreamParser();
                 var body = new JsonObject { ["model"] = model, ["stream"] = true, ["messages"] = msgs.DeepClone() };
@@ -266,15 +264,16 @@ public static class BackendClient
     private static HttpRequestMessage Post(string url, JsonObject body) =>
         new(HttpMethod.Post, url) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
 
-    private static HttpRequestMessage AnthropicRequest(JsonArray msgs, string model, BackendOptions o)
+    private static HttpRequestMessage AnthropicRequest(JsonArray msgs, string model, BackendOptions o, JsonArray? tools)
     {
         var system = msgs.FirstOrDefault(m => m!["role"]?.GetValue<string>() == "system")?["content"]?.GetValue<string>();
         var userMsgs = new JsonArray(msgs.Where(m => m!["role"]?.GetValue<string>() != "system")
             .Select(m => m!.DeepClone()).ToArray());
         var body = new JsonObject
         {
-            ["model"] = model, ["max_tokens"] = 8096, ["stream"] = true, ["messages"] = userMsgs,
+            ["model"] = model, ["max_tokens"] = 8096, ["stream"] = true, ["messages"] = ToolMessages.ForAnthropic(userMsgs),
         };
+        if (tools != null) body["tools"] = ToolMessages.DefinitionsForAnthropic(tools);
         if (!string.IsNullOrEmpty(system)) body["system"] = system;
 
         var req = Post($"{BaseUrl(o)}/messages", body);

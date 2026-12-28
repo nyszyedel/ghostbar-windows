@@ -106,7 +106,7 @@ public class ProjectToolsTests : IDisposable
     {
         File.Delete(Path.Combine(root, "README.md"));
         File.CreateSymbolicLink(Path.Combine(root, "README.md"), Path.Combine(outside, "secret.txt"));
-        Assert.DoesNotContain("top secret", tools.SystemPrompt(toolsEnabled: true));
+        Assert.DoesNotContain("top secret", tools.SystemPrompt());
     }
 
     [Fact]
@@ -268,12 +268,11 @@ public class ProjectToolsTests : IDisposable
     [Fact]
     public void SystemPrompt_ContainsStructureAndReadme()
     {
-        var prompt = tools.SystemPrompt(toolsEnabled: true);
+        var prompt = tools.SystemPrompt();
         Assert.Contains("\"project\"", prompt);
         Assert.Contains("src/", prompt);
         Assert.Contains("A demo project.", prompt);
         Assert.Contains("edit_file", prompt);
-        Assert.DoesNotContain("edit_file", tools.SystemPrompt(toolsEnabled: false));
     }
 
     [Fact]
