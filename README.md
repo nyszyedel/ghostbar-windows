@@ -193,6 +193,8 @@ Each step shows up in the chat as a grey line (`📄 reads src/App.cs`). Every c
 | New line | Shift+Enter |
 
 - Move: drag the header (top bar). Resize: drag the edges. Position and size are remembered.
+- Arrow up in the empty input field: bring back the last message.
+- With several monitors the screenshot attaches one picture for each of them. Taking it again replaces it.
 - Pencil icon: start a new chat. The AI forgets the previous messages.
 - Gear icon: Settings. **Quit Ghostbar** is there too.
 - The × in the chat only hides the window, the app keeps running.

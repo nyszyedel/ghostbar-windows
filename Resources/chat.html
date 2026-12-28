@@ -224,6 +224,8 @@ let lastUserText = '';
 let lastScreenshot = null;
 let _messagesLenBeforeLastUser = 0;
 let streamStartTime = 0, tokenCount = 0;
+let answer = '', renderTimer = null;
+const RENDER_EVERY_MS = 80;
 
 // The newest messages for the AI. Some providers refuse a conversation that starts with an answer.
 function recentMessages(all) {
@@ -520,7 +522,7 @@ const MOD_KEYS = new Set(['Meta','Alt','Control','Shift']);
 let _scArmed = false, _scCapArmed = false;
 
 function triggerCapture() {
-  if (!hasScreenshot && !screenshotBtn.disabled) {
+  if (!screenshotBtn.disabled) {
     screenshotBtn.innerHTML = '⏳';
     screenshotBtn.disabled = true;
     window.webkit.messageHandlers.captureScreen.postMessage({});
@@ -568,20 +570,7 @@ btn.addEventListener('click', e => {
   if (streaming) {
     window.webkit.messageHandlers.stopStream.postMessage({});
     streaming = false; busy = false;
-    if (currentBody) {
-      const raw = currentBody.textContent;
-      currentBody.classList.remove('cursor');
-      if (raw) {
-        currentBody.setAttribute('data-raw', raw);
-        currentBody.innerHTML = renderMarkdown(raw);
-        currentBody.classList.add('rendered');
-        addCodeCopyButtons(currentBody);
-        messages.push({role: 'assistant', content: raw});
-      } else {
-        messages.length = _messagesLenBeforeLastUser;
-      }
-      showStreamStats();
-    }
+    if (currentBody) finishAnswer();
     currentBody = null;
     btn.textContent = '↵'; btn.classList.remove('stopping');
     return;
@@ -605,7 +594,7 @@ function onTranscription(text) {
   micBtn.title = 'Record (' + shortcutLabel() + ')';
   if (text && text.trim()) {
     const inp = document.getElementById('inp');
-    inp.value = text.trim();
+    inp.value = [inp.value.trim(), text.trim()].filter(Boolean).join(' ');
     inp.style.height = 'auto';
     inp.style.height = Math.min(inp.scrollHeight, 72) + 'px';
     inp.focus();
@@ -650,11 +639,38 @@ function addMsg(role) {
 function appendToken(t) {
   if (!currentBody) return;
   tokenCount++;
-  currentBody.textContent += t;
+  answer += t;
+  if (!renderTimer) renderTimer = setTimeout(showAnswer, RENDER_EVERY_MS);
+}
+
+function showAnswer() {
+  renderTimer = null;
+  if (!currentBody) return;
+  // Rendering would drop the text the user is selecting right now.
+  if (currentBody.contains(getSelection().anchorNode) && !getSelection().isCollapsed) {
+    renderTimer = setTimeout(showAnswer, RENDER_EVERY_MS);
+    return;
+  }
+  currentBody.innerHTML = renderMarkdown(answer);
   if (autoScroll) {
     const msgs = document.getElementById('msgs');
     msgs.scrollTop = msgs.scrollHeight;
   }
+}
+
+function finishAnswer() {
+  clearTimeout(renderTimer);
+  renderTimer = null;
+  currentBody.classList.remove('cursor');
+  if (answer) {
+    currentBody.setAttribute('data-raw', answer);
+    currentBody.innerHTML = renderMarkdown(answer);
+    addCodeCopyButtons(currentBody);
+    messages.push({role: 'assistant', content: answer});
+  } else {
+    messages.length = _messagesLenBeforeLastUser;
+  }
+  showStreamStats();
 }
 
 function currentTools() {
@@ -758,19 +774,8 @@ function endStream(isError) {
   streaming = false; busy = false;
   btn.textContent = '↵'; btn.classList.remove('stopping');
   if (!currentBody) return;
-  const raw = currentBody.textContent;
-  currentBody.classList.remove('cursor');
-  if (raw) {
-    currentBody.setAttribute('data-raw', raw);
-    currentBody.innerHTML = renderMarkdown(raw);
-    currentBody.classList.add('rendered');
-    addCodeCopyButtons(currentBody);
-    messages.push({role: 'assistant', content: raw});
-  } else {
-    messages.length = _messagesLenBeforeLastUser;
-  }
-  showStreamStats();
-  if (isError || !raw) {
+  finishAnswer();
+  if (isError || !answer) {
     const msgDiv = currentBody.closest('.msg');
     const retryBtn = document.createElement('button');
     retryBtn.className = 'retry-btn';
@@ -818,12 +823,12 @@ function clearScreenshotUI() {
   screenshotIndicator.style.display = 'none';
 }
 
-function onScreenshotCaptured() {
+function onScreenshotCaptured(screens) {
   hasScreenshot = true;
   lastScreenshot = true;
   screenshotBtn.innerHTML = SCREENSHOT_ICON;
   screenshotBtn.classList.add('captured');
-  screenshotBtn.title = 'Screenshot attached — click to remove';
+  screenshotBtn.title = (screens > 1 ? screens + ' screens' : 'Screenshot') + ' attached — click to remove';
   screenshotBtn.disabled = false;
   screenshotIndicator.style.display = 'block';
   document.getElementById('inp').focus();
@@ -832,7 +837,7 @@ function onScreenshotCaptured() {
 function onScreenshotError() {
   screenshotBtn.innerHTML = SCREENSHOT_ICON;
   screenshotBtn.disabled = false;
-  screenshotBtn.title = 'Screen capture failed — check System Settings > Privacy > Screen Recording';
+  addSystemNotice('The screen could not be captured. Windows does not allow it while the screen is locked or asks for administrator rights.');
 }
 
 function sendText(text, withScreenshot) {
@@ -842,7 +847,8 @@ function sendText(text, withScreenshot) {
   const hasImg = !!(withScreenshot || hasScreenshot);
   addMsg('user').textContent = text + (hasImg ? ' 📎' : '');
   currentBody = addMsg('ai');
-  currentBody.classList.add('cursor');
+  currentBody.classList.add('cursor', 'rendered');
+  answer = '';
   busy = true; streaming = true;
   streamStartTime = Date.now(); tokenCount = 0;
   btn.textContent = '⏹'; btn.classList.add('stopping');
@@ -876,6 +882,7 @@ function send() {
 
 document.getElementById('inp').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  if (e.key === 'ArrowUp' && !e.target.value && lastUserText) { e.preventDefault(); e.target.value = lastUserText; }
   setTimeout(() => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 72) + 'px'; }, 0);
 });
 
