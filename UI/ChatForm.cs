@@ -34,7 +34,7 @@ class ChatForm : StealthForm
     private readonly WebView2 web = new() { DefaultBackgroundColor = Background, Dock = DockStyle.Fill };
     private readonly AudioRecorder recorder = new();
     private CancellationTokenSource? streamCts;
-    private string? storedScreenshot;
+    private volatile IReadOnlyList<string>? storedScreenshots;
     private bool isRecording;
     private readonly ModelRouter router = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> pendingChanges = new();
@@ -274,7 +274,7 @@ class ChatForm : StealthForm
                 Script($"onWhisperStatus({(Transcriber.FindBinary() != null).ToString().ToLower()},{(Transcriber.FindModel() != null).ToString().ToLower()})");
                 break;
             case "captureScreen": CaptureScreen(); break;
-            case "clearScreenshot": storedScreenshot = null; break;
+            case "clearScreenshot": storedScreenshots = null; break;
             case "startRecording": StartRecording(); break;
             case "stopRecording": StopRecording(); break;
             case "stopStream":
@@ -295,7 +295,7 @@ class ChatForm : StealthForm
     {
         if (body?["messages"] is not JsonArray messages || body["model"]?.GetValue<string>() is not { } model) return;
         var useScreenshot = body["screenshot"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-        var image = useScreenshot ? storedScreenshot : null;
+        var images = useScreenshot ? storedScreenshots : null;
 
         var cfg = Settings.Current;
         var options = cfg.ToBackendOptions();
@@ -326,7 +326,7 @@ class ChatForm : StealthForm
                 Script($"endStream({(isError ? "true" : "false")})");
                 BeginInvoke(PersistCooldowns);
             });
-        _ = new ChatRunner(router).RunAsync(messages, model, order, image, options, executor, callbacks, cts.Token);
+        _ = new ChatRunner(router).RunAsync(messages, model, order, images, options, executor, callbacks, cts.Token);
     }
 
     private ProjectTools? CreateProjectTools(Settings cfg)
@@ -378,9 +378,18 @@ class ChatForm : StealthForm
     {
         Task.Run(() =>
         {
-            storedScreenshot = ScreenCapture.CaptureBase64();
-            Logger.Write($"screenshot captured={storedScreenshot != null} bytes={storedScreenshot?.Length ?? 0}");
-            Script(storedScreenshot != null ? "onScreenshotCaptured()" : "onScreenshotError()");
+            try
+            {
+                var screens = ScreenCapture.CaptureScreens();
+                storedScreenshots = screens;
+                Logger.Write($"screenshot captured screens={screens.Count} bytes={screens.Sum(s => s.Length)}");
+                Script($"onScreenshotCaptured({screens.Count})");
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or ExternalException or ArgumentException)
+            {
+                Logger.Error("screenshot", e);
+                Script("onScreenshotError()");
+            }
         });
     }
 

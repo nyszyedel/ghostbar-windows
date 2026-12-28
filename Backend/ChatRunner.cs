@@ -14,12 +14,12 @@ public class ChatRunner(ModelRouter router)
 {
     public int MaxToolRounds { get; init; } = 15;
 
-    public async Task RunAsync(JsonArray history, string selected, IReadOnlyList<string> order, string? image,
+    public async Task RunAsync(JsonArray history, string selected, IReadOnlyList<string> order, IReadOnlyList<string>? images,
         BackendOptions o, IToolExecutor? tools, ChatCallbacks cb, CancellationToken ct)
     {
         try
         {
-            var msgs = BackendClient.PrepareMessages(history, image, o);
+            var msgs = BackendClient.PrepareMessages(history, images, o);
             var toolDefs = tools != null && BackendClient.SupportsTools(o.Type) ? tools.Definitions : null;
             for (var round = 0; ; round++)
             {

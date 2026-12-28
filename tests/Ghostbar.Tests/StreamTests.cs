@@ -17,11 +17,11 @@ public class StreamTests : IDisposable
     }
 
     private static async Task<(string text, bool? isError, bool ended)> Run(
-        BackendOptions o, string? image = null, CancellationToken ct = default)
+        BackendOptions o, string[]? images = null, CancellationToken ct = default)
     {
         var text = new System.Text.StringBuilder();
         bool? isError = null;
-        await BackendClient.StreamAsync(History, "m1", image, o, t => text.Append(t), e => isError = e, ct);
+        await BackendClient.StreamAsync(History, "m1", images, o, t => text.Append(t), e => isError = e, ct);
         return (text.ToString(), isError, isError != null);
     }
 
@@ -32,7 +32,7 @@ public class StreamTests : IDisposable
             """{"message":{"content":"Hel"},"done":false}""",
             """{"message":{"content":"lo"},"done":false}""",
             """{"done":true}"""));
-        var (text, isError, _) = await Run(new(BackendType.Ollama, server.Url, ""), image: "IMG");
+        var (text, isError, _) = await Run(new(BackendType.Ollama, server.Url, ""), images: ["IMG"]);
 
         Assert.Equal("Hello", text);
         Assert.False(isError);
@@ -49,7 +49,7 @@ public class StreamTests : IDisposable
             """data: {"choices":[{"delta":{"content":"A"}}]}""", "",
             """data: {"choices":[{"delta":{"content":"B"}}]}""", "",
             "data: [DONE]"));
-        var (text, isError, _) = await Run(new(BackendType.OpenAI, server.Url + "/v1/", "sk-test", "be brief"), "IMG");
+        var (text, isError, _) = await Run(new(BackendType.OpenAI, server.Url + "/v1/", "sk-test", "be brief"), ["IMG", "SECOND"]);
 
         Assert.Equal("AB", text);
         Assert.False(isError);
@@ -61,6 +61,7 @@ public class StreamTests : IDisposable
         var content = messages[1]!["content"]!.AsArray();
         Assert.Equal("hello", content[0]!["text"]!.GetValue<string>());
         Assert.Equal("data:image/png;base64,IMG", content[1]!["image_url"]!["url"]!.GetValue<string>());
+        Assert.Equal("data:image/png;base64,SECOND", content[2]!["image_url"]!["url"]!.GetValue<string>());
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public class StreamTests : IDisposable
             "event: content_block_delta",
             """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}""",
             """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"!"}}"""));
-        var (text, isError, _) = await Run(new(BackendType.Anthropic, server.Url, "sk-ant", "be brief"), "IMG");
+        var (text, isError, _) = await Run(new(BackendType.Anthropic, server.Url, "sk-ant", "be brief"), ["IMG", "SECOND"]);
 
         Assert.Equal("Hi!", text);
         Assert.False(isError);
@@ -94,6 +95,7 @@ public class StreamTests : IDisposable
         var content = messages[0]!["content"]!.AsArray();
         Assert.Equal("image/png", content[1]!["source"]!["media_type"]!.GetValue<string>());
         Assert.Equal("IMG", content[1]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("SECOND", content[2]!["source"]!["data"]!.GetValue<string>());
     }
 
     [Theory]

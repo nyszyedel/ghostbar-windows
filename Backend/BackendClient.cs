@@ -121,29 +121,35 @@ public static class BackendClient
         }
     }
 
-    public static Task StreamAsync(JsonArray messages, string model, string? image, BackendOptions o,
+    public static Task StreamAsync(JsonArray messages, string model, IReadOnlyList<string>? images, BackendOptions o,
         Action<string> onToken, Action<bool> onEnd, CancellationToken ct) =>
-        new ChatRunner(new ModelRouter()).RunAsync(messages, model, [model], image, o, null,
+        new ChatRunner(new ModelRouter()).RunAsync(messages, model, [model], images, o, null,
             new ChatCallbacks(onToken, onToken, _ => { }, _ => { }, onEnd), ct);
 
-    public static JsonArray PrepareMessages(JsonArray history, string? image, BackendOptions o)
+    public static JsonArray PrepareMessages(JsonArray history, IReadOnlyList<string>? images, BackendOptions o)
     {
         var msgs = new JsonArray(history.Select(m => m!.DeepClone()).ToArray());
         if (o.SystemPrompt.Length > 0)
             msgs.Insert(0, new JsonObject { ["role"] = "system", ["content"] = o.SystemPrompt });
-        if (image != null && msgs.Count > 0) AttachImage(msgs[^1]!.AsObject(), image, o.Type);
+        if (images is { Count: > 0 } && msgs.Count > 0) AttachImages(msgs[^1]!.AsObject(), images, o.Type);
         return msgs;
     }
 
-    private static void AttachImage(JsonObject last, string image, BackendType type)
+    private static void AttachImages(JsonObject last, IReadOnlyList<string> images, BackendType type)
     {
         if (type == BackendType.Ollama)
         {
-            last["images"] = new JsonArray(image);
+            last["images"] = new JsonArray(images.Select(image => (JsonNode)image).ToArray());
             return;
         }
         if (last["content"] is not JsonValue text) return;
-        JsonObject imagePart = type == BackendType.Anthropic
+        var parts = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.GetValue<string>() });
+        foreach (var image in images) parts.Add(ImagePart(image, type));
+        last["content"] = parts;
+    }
+
+    private static JsonNode ImagePart(string image, BackendType type) =>
+        type == BackendType.Anthropic
             ? new JsonObject
             {
                 ["type"] = "image",
@@ -154,8 +160,6 @@ public static class BackendClient
                 ["type"] = "image_url",
                 ["image_url"] = new JsonObject { ["url"] = $"data:image/png;base64,{image}" },
             };
-        last["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.GetValue<string>() }, imagePart);
-    }
 
     public static async Task<StreamResult> StreamOnceAsync(JsonArray msgs, string model, BackendOptions o,
         JsonArray? tools, Action<string> onToken, CancellationToken ct)
