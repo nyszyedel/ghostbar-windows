@@ -325,7 +325,10 @@ class ChatForm : StealthForm
             {
                 Script($"endStream({(isError ? "true" : "false")})");
                 BeginInvoke(PersistCooldowns);
-            });
+            })
+        {
+            Thought = thought => Script($"appendThought({Js(thought)})"),
+        };
         _ = new ChatRunner(router).RunAsync(messages, model, order, images, options, executor, callbacks, cts.Token);
     }
 

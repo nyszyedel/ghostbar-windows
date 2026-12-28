@@ -157,6 +157,9 @@ html,body{height:100%;background:transparent;color:var(--text);
 .tools{margin-bottom:8px;display:flex;flex-direction:column;gap:3px}
 .tool-line{font-size:10.5px;color:var(--muted)}
 .notice{font-size:10.5px;color:#fbbf24}
+.thoughts{font-size:10.5px;color:var(--muted)}
+.thoughts summary{cursor:pointer}
+.thoughts div{white-space:pre-wrap;max-height:160px;overflow-y:auto;margin-top:4px;padding-left:8px;border-left:2px solid var(--muted)}
 .stream-error{font-size:11px;color:var(--error);white-space:pre-wrap;word-break:break-word;margin-top:6px}
 .sys-notice{font-size:10.5px;color:#fbbf24;margin:0 0 12px}
 .change{border:1px solid var(--border);border-radius:6px;margin:4px 0;overflow:hidden}
@@ -641,6 +644,23 @@ function appendToken(t) {
   tokenCount++;
   answer += t;
   if (!renderTimer) renderTimer = setTimeout(showAnswer, RENDER_EVERY_MS);
+}
+
+// Thoughts stay out of the answer, so they are neither copied nor sent back with the next question.
+function appendThought(t) {
+  if (!currentBody) return;
+  tokenCount++;
+  const tools = currentTools();
+  // After a tool call the model thinks again, below the lines of the tool.
+  let box = tools.lastElementChild;
+  if (!box || !box.classList.contains('thoughts')) {
+    box = document.createElement('details');
+    box.className = 'thoughts';
+    box.append(document.createElement('summary'), document.createElement('div'));
+    box.firstChild.textContent = '💭 Thoughts';
+    tools.appendChild(box);
+  }
+  box.lastChild.textContent += t;
 }
 
 function showAnswer() {

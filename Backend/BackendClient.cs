@@ -8,6 +8,7 @@ namespace Ghostbar.Backend;
 public record StreamResult(bool Ok, int Status, string Error, string Body, string Text, JsonArray ToolCalls, bool Cancelled)
 {
     public string Model { get; init; } = "";
+    public bool CutOff { get; init; }
 }
 
 public static class BackendClient
@@ -162,9 +163,11 @@ public static class BackendClient
             };
 
     public static async Task<StreamResult> StreamOnceAsync(JsonArray msgs, string model, BackendOptions o,
-        JsonArray? tools, Action<string> onToken, CancellationToken ct)
+        JsonArray? tools, Action<string> onToken, Action<string> onThought, CancellationToken ct)
     {
         var text = new StringBuilder();
+        var thoughts = new StringBuilder();
+        var cutOff = false;
         var toolCalls = new ToolCallAccumulator();
         StreamResult Fail(int status, string error, string body = "") =>
             new(false, status, error, body, text.ToString(), toolCalls.Result, false);
@@ -198,13 +201,25 @@ public static class BackendClient
                 }
                 if (o.Type != BackendType.Ollama && o.Type != BackendType.Anthropic)
                     toolCalls.Add(line);
+                cutOff |= parser.IsCutOff(line);
+                if (parser.Thought(line) is { } thought)
+                {
+                    thoughts.Append(thought);
+                    onThought(thought);
+                }
                 var token = parser.Token(line);
                 if (token == null) continue;
                 text.Append(token);
                 onToken(token);
             }
-            Log($"stream done model={model} chars={text.Length} toolCalls={toolCalls.Result.Count}");
-            return new StreamResult(true, 200, "", "", text.ToString(), toolCalls.Result, false);
+            // Some servers take the whole answer for a thought.
+            if (text.Length == 0 && toolCalls.Result.Count == 0 && thoughts.Length > 0 && !cutOff)
+            {
+                text.Append(thoughts);
+                onToken(thoughts.ToString());
+            }
+            Log($"stream done model={model} chars={text.Length} thoughts={thoughts.Length} toolCalls={toolCalls.Result.Count} cutOff={cutOff}");
+            return new StreamResult(true, 200, "", "", text.ToString(), toolCalls.Result, false) { CutOff = cutOff };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

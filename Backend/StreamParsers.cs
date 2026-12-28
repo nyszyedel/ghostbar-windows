@@ -5,6 +5,12 @@ namespace Ghostbar.Backend;
 public interface IStreamParser
 {
     string? Token(string line);
+
+    /// <summary>What the model thinks before it answers.</summary>
+    string? Thought(string line);
+
+    /// <summary>Whether the model had to stop because the answer reached the maximum length.</summary>
+    bool IsCutOff(string line);
 }
 
 static class SseLine
@@ -31,33 +37,53 @@ public class OllamaStreamParser : IStreamParser
         var j = SseLine.Parse(line);
         return SseLine.Str(SseLine.At(SseLine.At(j, "message"), "content")) ?? SseLine.Str(SseLine.At(j, "response"));
     }
+
+    public string? Thought(string line) =>
+        SseLine.Str(SseLine.At(SseLine.At(SseLine.Parse(line), "message"), "thinking"));
+
+    public bool IsCutOff(string line) => SseLine.Str(SseLine.At(SseLine.Parse(line), "done_reason")) == "length";
 }
 
 public class AnthropicStreamParser : IStreamParser
 {
-    public string? Token(string line)
+    public string? Token(string line) => Delta(line, "text_delta", "text");
+
+    public string? Thought(string line) => Delta(line, "thinking_delta", "thinking");
+
+    public bool IsCutOff(string line) =>
+        SseLine.Str(SseLine.At(SseLine.At(SseLine.Parse(SseLine.Payload(line)), "delta"), "stop_reason")) == "max_tokens";
+
+    private static string? Delta(string line, string type, string key)
     {
-        var s = SseLine.Payload(line);
-        if (s.Length == 0) return null;
-        var j = SseLine.Parse(s);
+        var j = SseLine.Parse(SseLine.Payload(line));
         if (SseLine.Str(SseLine.At(j, "type")) != "content_block_delta") return null;
-        if (SseLine.Str(SseLine.At(SseLine.At(j, "delta"), "type")) != "text_delta") return null;
-        return SseLine.Str(SseLine.At(SseLine.At(j, "delta"), "text"));
+        var delta = SseLine.At(j, "delta");
+        return SseLine.Str(SseLine.At(delta, "type")) == type ? SseLine.Str(SseLine.At(delta, key)) : null;
     }
 }
 
 public class OpenAIStreamParser : IStreamParser
 {
-    public string? Token(string line)
+    public string? Token(string line) => NotEmpty(SseLine.At(Delta(line), "content"));
+
+    /// <summary>DeepSeek, NVIDIA and vLLM call it reasoning_content, OpenRouter calls it reasoning.</summary>
+    public string? Thought(string line)
     {
-        var s = SseLine.Payload(line);
-        if (s == "[DONE]" || s.Length == 0) return null;
-        var choices = SseLine.At(SseLine.Parse(s), "choices") as JsonArray;
-        var delta = choices is { Count: > 0 } ? SseLine.At(choices[0], "delta") : null;
-        var content = SseLine.Str(SseLine.At(delta, "content"));
-        if (!string.IsNullOrEmpty(content)) return content;
-        return SseLine.Str(SseLine.At(delta, "reasoning_content"));
+        var delta = Delta(line);
+        return NotEmpty(SseLine.At(delta, "reasoning_content")) ?? NotEmpty(SseLine.At(delta, "reasoning"));
     }
+
+    public bool IsCutOff(string line) => SseLine.Str(SseLine.At(Choice(line), "finish_reason")) == "length";
+
+    private static JsonNode? Delta(string line) => SseLine.At(Choice(line), "delta");
+
+    private static JsonNode? Choice(string line)
+    {
+        var choices = SseLine.At(SseLine.Parse(SseLine.Payload(line)), "choices") as JsonArray;
+        return choices is { Count: > 0 } ? choices[0] : null;
+    }
+
+    private static string? NotEmpty(JsonNode? node) => SseLine.Str(node) is { Length: > 0 } text ? text : null;
 }
 
 static class StreamError

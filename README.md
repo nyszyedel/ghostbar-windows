@@ -194,6 +194,8 @@ Each step shows up in the chat as a grey line (`📄 reads src/App.cs`). Every c
 
 - Move: drag the header (top bar). Resize: drag the edges. Position and size are remembered.
 - Arrow up in the empty input field: bring back the last message.
+- Models that think first show their thoughts in a closed **💭 Thoughts** line above the answer. They are neither copied nor sent back.
+- If an answer reaches the maximum length, a yellow line says so. Write "continue" for the rest.
 - With several monitors the screenshot attaches one picture for each of them. Taking it again replaces it.
 - Pencil icon: start a new chat. The AI forgets the previous messages.
 - Gear icon: Settings. **Quit Ghostbar** is there too.

@@ -24,8 +24,32 @@ public class ParserTests
         Assert.Equal("Hel", new OpenAIStreamParser().Token("""data: {"choices":[{"delta":{"content":"Hel"}}]}"""));
 
     [Fact]
-    public void OpenAI_ReasoningContent_UsedWhenContentEmpty() =>
-        Assert.Equal("think", new OpenAIStreamParser().Token("""data: {"choices":[{"delta":{"content":"","reasoning_content":"think"}}]}"""));
+    public void Thoughts_AreNotPartOfTheAnswer()
+    {
+        (IStreamParser parser, string line)[] cases =
+        [
+            (new OpenAIStreamParser(), """data: {"choices":[{"delta":{"content":"","reasoning_content":"think"}}]}"""),
+            (new OpenAIStreamParser(), """data: {"choices":[{"delta":{"content":null,"reasoning":"think"}}]}"""),
+            (new OllamaStreamParser(), """{"message":{"role":"assistant","thinking":"think"},"done":false}"""),
+            (new AnthropicStreamParser(), """data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"think"}}"""),
+        ];
+        foreach (var (parser, line) in cases)
+        {
+            Assert.Equal("think", parser.Thought(line));
+            Assert.Null(parser.Token(line));
+            Assert.False(parser.IsCutOff(line));
+        }
+    }
+
+    [Fact]
+    public void MaximumLength_IsRecognized()
+    {
+        Assert.True(new OpenAIStreamParser().IsCutOff("""data: {"choices":[{"delta":{},"finish_reason":"length"}]}"""));
+        Assert.True(new OllamaStreamParser().IsCutOff("""{"message":{"content":""},"done":true,"done_reason":"length"}"""));
+        Assert.True(new AnthropicStreamParser().IsCutOff("""data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"""));
+        Assert.False(new OpenAIStreamParser().IsCutOff("""data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""));
+        Assert.False(new OpenAIStreamParser().IsCutOff("data: [DONE]"));
+    }
 
     [Theory]
     [InlineData("data: [DONE]")]

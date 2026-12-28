@@ -8,10 +8,17 @@ public interface IToolExecutor
     Task<string> ExecuteAsync(string name, string arguments, CancellationToken ct);
 }
 
-public record ChatCallbacks(Action<string> Token, Action<string> Error, Action<string> Notice, Action<string> ModelUsed, Action<bool> End);
+public record ChatCallbacks(Action<string> Token, Action<string> Error, Action<string> Notice, Action<string> ModelUsed, Action<bool> End)
+{
+    public Action<string> Thought { get; init; } = _ => { };
+}
 
 public class ChatRunner(ModelRouter router)
 {
+    private const string CutOffNotice = "The answer reached the maximum length and is not complete. Write \"continue\" for the rest.";
+    private const string EmptyAnswer = "The backend answered but sent no text. Check the model name.";
+    private const string OnlyThoughts = "The model reached its maximum length while it was still thinking. Ask for less at once or choose another model.";
+
     public int MaxToolRounds { get; init; } = 15;
 
     public async Task RunAsync(JsonArray history, string selected, IReadOnlyList<string> order, IReadOnlyList<string>? images,
@@ -33,7 +40,14 @@ public class ChatRunner(ModelRouter router)
                 }
                 if (result.ToolCalls.Count == 0 || tools == null)
                 {
+                    if (result.CutOff) cb.Notice(CutOffNotice);
                     cb.End(false);
+                    return;
+                }
+                if (result.CutOff)
+                {
+                    cb.Notice(CutOffNotice);
+                    cb.End(true);
                     return;
                 }
                 if (round >= MaxToolRounds)
@@ -89,7 +103,7 @@ public class ChatRunner(ModelRouter router)
         {
             var model = candidates[i];
             cb.ModelUsed(model);
-            var result = await BackendClient.StreamOnceAsync(msgs, model, o, tools, cb.Token, ct);
+            var result = await BackendClient.StreamOnceAsync(msgs, model, o, tools, cb.Token, cb.Thought, ct);
             if (result.Cancelled) return result;
             if (result.Ok && (result.Text.Length > 0 || result.ToolCalls.Count > 0))
             {
@@ -98,7 +112,7 @@ public class ChatRunner(ModelRouter router)
             }
 
             var empty = result.Ok;
-            if (empty) result = result with { Ok = false, Error = "The backend answered but sent no text. Check the model name." };
+            if (empty) result = result with { Ok = false, Error = result.CutOff ? OnlyThoughts : EmptyAnswer };
             if (result.Text.Length > 0) return result;
 
             var failure = empty

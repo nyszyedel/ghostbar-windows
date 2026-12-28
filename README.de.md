@@ -194,6 +194,8 @@ Im Chat siehst du jeden Schritt als graue Zeile (`📄 reads src/App.cs`). Jede 
 
 - Verschieben: Header (obere Leiste) ziehen. Größe ändern: an den Rändern ziehen. Position und Größe bleiben gespeichert.
 - Pfeil nach oben im leeren Eingabefeld: letzte Nachricht zurückholen.
+- Modelle, die erst nachdenken, zeigen ihre Überlegungen in einer zugeklappten Zeile **💭 Thoughts** über der Antwort. Sie werden weder kopiert noch zurückgeschickt.
+- Erreicht eine Antwort die maximale Länge, sagt das eine gelbe Zeile. Mit „continue“ kommt der Rest.
 - Bei mehreren Monitoren hängt der Screenshot ein Bild pro Monitor an. Eine neue Aufnahme ersetzt die alte.
 - Stift: neuer Chat. Die KI vergisst die bisherigen Nachrichten.
 - Zahnrad: Settings. Dort steht auch **Quit Ghostbar** zum Beenden.
